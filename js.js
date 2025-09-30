@@ -8,6 +8,7 @@ class FlagQuizGame {
         this.gameMode = 'choice'; // 'choice' or 'type'
         this.soundEnabled = true;
         this.theme = 'light'; // 'light' or 'dark'
+        this.isGameReady = false; // เพิ่มตัวแปรนี้
         
         this.initializeElements();
         this.loadTheme();
@@ -73,6 +74,8 @@ class FlagQuizGame {
     async loadCountries() {
         try {
             this.loading.style.display = 'block';
+            console.log('Loading countries...');
+            
             const response = await fetch('https://restcountries.com/v3.1/all?fields=name,flags');
             
             if (!response.ok) {
@@ -92,11 +95,11 @@ class FlagQuizGame {
                     flag: country.flags.png
                 }));
             
-            console.log(`Loaded ${this.countries.length} countries`);
+            console.log(`Loaded ${this.countries.length} countries from API`);
             
         } catch (error) {
             console.error('Error loading countries:', error);
-            // Fallback data
+            // Fallback data with more countries
             this.countries = [
                 { name: 'Thailand', flag: 'https://flagcdn.com/w320/th.png' },
                 { name: 'United States', flag: 'https://flagcdn.com/w320/us.png' },
@@ -117,10 +120,22 @@ class FlagQuizGame {
                 { name: 'Argentina', flag: 'https://flagcdn.com/w320/ar.png' },
                 { name: 'Egypt', flag: 'https://flagcdn.com/w320/eg.png' },
                 { name: 'South Africa', flag: 'https://flagcdn.com/w320/za.png' },
-                { name: 'Nigeria', flag: 'https://flagcdn.com/w320/ng.png' }
+                { name: 'Nigeria', flag: 'https://flagcdn.com/w320/ng.png' },
+                { name: 'Turkey', flag: 'https://flagcdn.com/w320/tr.png' },
+                { name: 'Saudi Arabia', flag: 'https://flagcdn.com/w320/sa.png' },
+                { name: 'Indonesia', flag: 'https://flagcdn.com/w320/id.png' },
+                { name: 'Malaysia', flag: 'https://flagcdn.com/w320/my.png' },
+                { name: 'Singapore', flag: 'https://flagcdn.com/w320/sg.png' },
+                { name: 'Philippines', flag: 'https://flagcdn.com/w320/ph.png' },
+                { name: 'Vietnam', flag: 'https://flagcdn.com/w320/vn.png' },
+                { name: 'Netherlands', flag: 'https://flagcdn.com/w320/nl.png' },
+                { name: 'Belgium', flag: 'https://flagcdn.com/w320/be.png' },
+                { name: 'Switzerland', flag: 'https://flagcdn.com/w320/ch.png' }
             ];
+            console.log(`Using fallback data with ${this.countries.length} countries`);
         } finally {
             this.loading.style.display = 'none';
+            this.isGameReady = true;
             this.startNewQuestion();
         }
     }
@@ -162,7 +177,7 @@ class FlagQuizGame {
             this.optionsContainer.style.display = 'grid';
             
             // ถ้ามีประเทศปัจจุบันอยู่แล้ว ให้สร้างตัวเลือกใหม่
-            if (this.currentCountry) {
+            if (this.currentCountry && this.isGameReady) {
                 this.generateOptions();
             }
         } else {
@@ -172,24 +187,28 @@ class FlagQuizGame {
             this.optionsContainer.innerHTML = ''; // ล้างตัวเลือก
             
             // ถ้ามีประเทศปัจจุบันอยู่แล้ว ให้โฟกัสที่ input
-            if (this.currentCountry) {
+            if (this.currentCountry && this.isGameReady) {
                 this.answerInput.focus();
             }
         }
 
         // เริ่มคำถามใหม่เฉพาะเมื่อยังไม่มีประเทศปัจจุบัน
-        if (this.countries.length > 0 && !this.currentCountry) {
+        if (this.isGameReady && this.countries.length > 0 && !this.currentCountry) {
             this.startNewQuestion();
         }
     }
 
     startNewQuestion() {
-        if (this.countries.length === 0) return;
+        if (!this.isGameReady || this.countries.length === 0) {
+            console.log('Game not ready or no countries loaded');
+            return;
+        }
+
+        console.log('Starting new question...');
 
         // Reset UI
         this.feedback.style.display = 'none';
         this.nextBtn.style.display = 'none';
-        this.nextBtn.classList.remove('show');
         this.answerInput.value = '';
         this.answerInput.disabled = false;
         this.submitBtn.disabled = false;
@@ -198,19 +217,32 @@ class FlagQuizGame {
         this.optionsContainer.innerHTML = '';
 
         // Select random country
-        this.currentCountry = this.countries[Math.floor(Math.random() * this.countries.length)];
+        const randomIndex = Math.floor(Math.random() * this.countries.length);
+        this.currentCountry = this.countries[randomIndex];
+        
+        console.log(`Selected country: ${this.currentCountry.name}`);
+        
+        // Set flag image with error handling
+        this.flagImage.onload = () => {
+            console.log('Flag loaded successfully');
+        };
+        
+        this.flagImage.onerror = () => {
+            console.error('Failed to load flag image');
+            // Try alternative flag source
+            this.flagImage.src = `https://flagcdn.com/w320/${this.getCountryCode(this.currentCountry.name)}.png`;
+        };
+        
         this.flagImage.src = this.currentCountry.flag;
         this.flagImage.alt = `Flag of ${this.currentCountry.name}`;
 
         // Generate content based on current mode
         if (this.gameMode === 'choice') {
             this.generateOptions();
-            // ตรวจสอบให้แน่ใจว่า input ถูกซ่อน
             this.answerInput.style.display = 'none';
             this.submitBtn.style.display = 'none';
             this.optionsContainer.style.display = 'grid';
         } else {
-            // ตรวจสอบให้แน่ใจว่า options ถูกซ่อน
             this.optionsContainer.style.display = 'none';
             this.answerInput.style.display = 'block';
             this.submitBtn.style.display = 'block';
@@ -218,7 +250,26 @@ class FlagQuizGame {
         }
     }
 
+    getCountryCode(countryName) {
+        // Simple mapping for common countries
+        const countryMap = {
+            'Thailand': 'th',
+            'United States': 'us',
+            'Japan': 'jp',
+            'Germany': 'de',
+            'France': 'fr',
+            'United Kingdom': 'gb',
+            'China': 'cn',
+            'India': 'in',
+            'Brazil': 'br',
+            'Canada': 'ca'
+        };
+        return countryMap[countryName] || 'th'; // fallback to Thailand
+    }
+
     generateOptions() {
+        if (!this.currentCountry) return;
+        
         const options = [this.currentCountry];
         
         // Add 3 random wrong options
@@ -290,7 +341,7 @@ class FlagQuizGame {
         this.streak++;
         this.total++;
         
-        this.showFeedback('Correct!', 'correct');
+        this.showFeedback('Correct! ✅', 'correct');
         this.playSound('correct');
         this.updateStats();
         this.showNextButton();
@@ -300,7 +351,7 @@ class FlagQuizGame {
         this.streak = 0;
         this.total++;
         
-        this.showFeedback(`Wrong! The correct answer is ${this.currentCountry.name}`, 'wrong');
+        this.showFeedback(`Wrong! ❌ The correct answer is ${this.currentCountry.name}`, 'wrong');
         this.playSound('wrong');
         this.updateStats();
         this.showNextButton();
@@ -314,145 +365,7 @@ class FlagQuizGame {
 
     showNextButton() {
         this.nextBtn.style.display = 'block';
-        this.nextBtn.classList.add('show');
-        
-        // เพิ่มการ scroll ไปที่ปุ่ม Next ถ้าจำเป็น
-        setTimeout(() => {
-            this.nextBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 100);
-    }
-
-    startNewQuestion() {
-        if (this.countries.length === 0) return;
-
-        // Reset UI
-        this.feedback.style.display = 'none';
-        this.nextBtn.style.display = 'none';
-        this.nextBtn.classList.remove('show');
-        this.answerInput.value = '';
-        this.answerInput.disabled = false;
-        this.submitBtn.disabled = false;
-
-        // Clear previous options
-        this.optionsContainer.innerHTML = '';
-
-        // Select random country
-        this.currentCountry = this.countries[Math.floor(Math.random() * this.countries.length)];
-        this.flagImage.src = this.currentCountry.flag;
-        this.flagImage.alt = `Flag of ${this.currentCountry.name}`;
-
-        // Generate content based on current mode
-        if (this.gameMode === 'choice') {
-            this.generateOptions();
-            // ตรวจสอบให้แน่ใจว่า input ถูกซ่อน
-            this.answerInput.style.display = 'none';
-            this.submitBtn.style.display = 'none';
-            this.optionsContainer.style.display = 'grid';
-        } else {
-            // ตรวจสอบให้แน่ใจว่า options ถูกซ่อน
-            this.optionsContainer.style.display = 'none';
-            this.answerInput.style.display = 'block';
-            this.submitBtn.style.display = 'block';
-            this.answerInput.focus();
-        }
-    }
-
-    generateOptions() {
-        const options = [this.currentCountry];
-        
-        // Add 3 random wrong options
-        while (options.length < 4) {
-            const randomCountry = this.countries[Math.floor(Math.random() * this.countries.length)];
-            if (!options.find(opt => opt.name === randomCountry.name)) {
-                options.push(randomCountry);
-            }
-        }
-
-        // Shuffle options
-        for (let i = options.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [options[i], options[j]] = [options[j], options[i]];
-        }
-
-        // Create option buttons
-        this.optionsContainer.innerHTML = '';
-        options.forEach(option => {
-            const button = document.createElement('button');
-            button.className = 'option-btn';
-            button.textContent = option.name;
-            button.addEventListener('click', () => this.selectOption(button, option.name));
-            this.optionsContainer.appendChild(button);
-        });
-    }
-
-    selectOption(button, selectedName) {
-        // Disable all options
-        const allOptions = this.optionsContainer.querySelectorAll('.option-btn');
-        allOptions.forEach(btn => btn.disabled = true);
-
-        // Check answer
-        const isCorrect = selectedName.toLowerCase() === this.currentCountry.name.toLowerCase();
-        
-        if (isCorrect) {
-            button.classList.add('correct');
-            this.handleCorrectAnswer();
-        } else {
-            button.classList.add('wrong');
-            // Highlight correct answer
-            allOptions.forEach(btn => {
-                if (btn.textContent.toLowerCase() === this.currentCountry.name.toLowerCase()) {
-                    btn.classList.add('correct');
-                }
-            });
-            this.handleWrongAnswer();
-        }
-    }
-
-    submitAnswer() {
-        const userAnswer = this.answerInput.value.trim();
-        if (!userAnswer) return;
-
-        this.answerInput.disabled = true;
-        this.submitBtn.disabled = true;
-
-        const isCorrect = userAnswer.toLowerCase() === this.currentCountry.name.toLowerCase();
-        
-        if (isCorrect) {
-            this.handleCorrectAnswer();
-        } else {
-            this.handleWrongAnswer();
-        }
-    }
-
-    handleCorrectAnswer() {
-        this.score++;
-        this.streak++;
-        this.total++;
-        
-        this.showFeedback('Correct!', 'correct');
-        this.playSound('correct');
-        this.updateStats();
-        this.showNextButton();
-    }
-
-    handleWrongAnswer() {
-        this.streak = 0;
-        this.total++;
-        
-        this.showFeedback(`Wrong! The correct answer is ${this.currentCountry.name}`, 'wrong');
-        this.playSound('wrong');
-        this.updateStats();
-        this.showNextButton();
-    }
-
-    showFeedback(message, type) {
-        this.feedbackText.textContent = message;
-        this.feedback.className = `feedback ${type}`;
-        this.feedback.style.display = 'block';
-    }
-
-    showNextButton() {
-        this.nextBtn.style.display = 'block';
+        console.log('Next button displayed');
     }
 
     playSound(type) {
@@ -481,6 +394,7 @@ class FlagQuizGame {
         this.score = 0;
         this.streak = 0;
         this.total = 0;
+        this.currentCountry = null;
         this.updateStats();
         this.startNewQuestion();
     }
